@@ -19,21 +19,11 @@ const CARRY_MS = 5_000;
 const SPECULATE_AFTER_MS = 120;
 const MAX_SPECULATIONS = 20;
 /**
- * Short, harmless commands run as soon as Jev is sure of the words so far, without waiting for Deepgram to
- * decide the sentence is over (which can take seconds in a noisy room). Only these, and only a few words.
+ * A few fixed phrases run as soon as they're heard, without waiting for Deepgram to decide the sentence is over
+ * (which can take seconds in a noisy room). Acting early on anything else caused wrong turns on half-heard speech.
  */
-const ACT_EARLY: ReadonlySet<string> = new Set([
-  "page.scroll",
-  "page.back",
-  "page.forward",
-  "page.zoom",
-  "page.reload",
-  // Going somewhere: Jev only fills these in for a known app, an open group or page, or a spoken address.
-  "page.open",
-  "page.focus",
-  "group.focus",
-]);
-const ACT_EARLY_MAX_WORDS = 6;
+const EARLY_PHRASE =
+  /^(?:please )?(?:scroll (?:up|down)|scroll to the (?:top|bottom)|go back|go forward|close (?:this|the) tab|reload(?: the page)?|refresh(?: the page)?|zoom (?:in|out))(?: please)?$/;
 
 /** Text compared without case, punctuation or extra spaces: "Scroll down." and "scroll down" are the same request. */
 const speechKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
@@ -300,10 +290,9 @@ export class VoiceController implements VoiceControl {
     const startedMs = performance.now();
     void this.#speculate(text).then((decision) => {
       const isStillTheWords = this.#lastWords === text;
-      const words = speechKey(text).split(" ").length;
-      const isShort = words >= 2 && words <= ACT_EARLY_MAX_WORDS; // one word ("Open", "Scroll") is usually half a command
-      const isHarmless = !!decision?.commands.length && decision.commands.every((c) => ACT_EARLY.has(c.type));
-      if (!isStillTheWords || !isShort || !isHarmless || this.#unfinished) return;
+      // Only exact, complete phrases ("scroll down", "go back"): anything else waits for the end of the sentence.
+      const isFixedPhrase = EARLY_PHRASE.test(speechKey(text));
+      if (!isStillTheWords || !isFixedPhrase || !decision?.commands.length || this.#unfinished) return;
       this.#actedEarlyKey = speechKey(text);
       this.#send(text, `from partial speech (Deepgram not finished), Jev ${Math.round(performance.now() - startedMs)} ms, `);
     });

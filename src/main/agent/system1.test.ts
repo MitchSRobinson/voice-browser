@@ -22,9 +22,11 @@ describe("decideFromAnswers", () => {
     expect(decision.commands).toEqual([{ type: "page.open", url: "youtube.com", placement: { type: "split", side: "left" } }]);
   });
 
-  it("switches to an open group", () => {
-    const decision = decideFromAnswers(answers("group.focus", { target: targetFor("Slack") }), "switch to slack", state, targets);
-    expect(decision.commands).toEqual([{ type: "group.focus", groupId: state.groups.find((g) => g.name === "Slack")!.id }]);
+  it("switches to a named app by opening it, and leaves groups to System 2", () => {
+    expect(decideFromAnswers(answers("group.focus", { target: "slack" }), "switch to slack", state, targets).commands).toEqual([
+      { type: "page.open", url: "app.slack.com" },
+    ]);
+    expect(decideFromAnswers(answers("group.focus", { target: targetFor("Slack") }), "switch to slack", state, targets).commands).toEqual([]);
   });
 
   it("runs plain page commands as they are", () => {

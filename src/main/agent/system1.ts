@@ -229,30 +229,21 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
   const direction = answers.direction.choice;
   const focusedGroup = state.groups.find((g) => g.id === state.focusedGroupId);
 
+  // Jev only does what it never got wrong in testing: scroll, back, forward, reload, close, zoom and opening a named app.
+  // Everything else (switching groups or tabs, moving, finding, renaming, clicking) goes to System 2.
   const command = ((): unknown => {
     switch (action) {
-      case "page.open": {
+      case "page.open":
+      case "group.focus":
+      case "page.focus": {
         // Something inside the page ("the article about…", "the first result") needs System 2 to find and click it.
         if (IN_PAGE.test(lower)) return undefined;
-        if (target?.pageId) return { type: "page.focus", pageId: target.pageId };
-        if (target?.groupId) return { type: "group.focus", groupId: target.groupId };
         // Only a site we know or an address actually spoken. Never the user's sentence as a search: that's for System 2.
-        const url = target?.url ?? (answers.target.choice === "other" ? spokenAddress(text) : undefined);
+        // page.open reuses an app that's already open, so "switch to slack" goes to the existing Slack.
+        const url = target?.url ?? (answers.target.choice === "other" && action === "page.open" ? spokenAddress(text) : undefined);
         if (!url) return undefined;
-        return { type: "page.open", url, ...(placement ? { placement } : {}) };
+        return { type: "page.open", url, ...(action === "page.open" && placement ? { placement } : {}) };
       }
-      case "group.focus": {
-        if (IN_PAGE.test(lower) && !IN_PAGE_TARGET.test(lower)) return undefined;
-        const groupId = target?.groupId ?? (target?.url ? groupShowing(state, target.url) : undefined);
-        return groupId ? { type: "group.focus", groupId } : target?.url ? { type: "page.open", url: target.url } : undefined;
-      }
-      case "page.focus": {
-        if (IN_PAGE.test(lower) && !IN_PAGE_TARGET.test(lower)) return undefined;
-        const pageId = target?.pageId ?? (target?.url ? pageShowing(state, target.url) : undefined);
-        return pageId ? { type: "page.focus", pageId } : undefined;
-      }
-      case "page.move":
-        return placement ? { type: "page.move", placement } : undefined;
       case "page.scroll":
         if (TO_TOP.test(lower)) return { type: "page.scroll", direction: "up", amount: ALL_THE_WAY_PX };
         if (TO_BOTTOM.test(lower)) return { type: "page.scroll", direction: "down", amount: ALL_THE_WAY_PX };
@@ -261,29 +252,13 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
         return direction === "up" || direction === "down" ? { type: "page.scroll", direction } : { type: "page.scroll", direction: "down" };
       case "page.zoom":
         return { type: "page.zoom", zoom: direction === "out" ? "out" : "in" };
-      case "page.key": {
-        const key = Object.keys(KEYS).find((name) => new RegExp(`\\b${name}\\b`).test(lower));
-        return key ? { type: "page.key", key: KEYS[key] } : undefined;
-      }
-      case "page.find": {
-        const match = /(?:show me|jump to|find|go to|scroll to|about)\s+(?:the\s+)?(?:part about\s+)?(.+?)(?:\s+section)?$/.exec(lower);
-        return match?.[1] ? { type: "page.find", text: match[1] } : undefined;
-      }
-      case "group.pin":
-        return { type: "group.pin", pinned: true };
-      case "group.close":
-        return { type: "group.close" };
-      case "rename": {
-        const name = /\b(?:to|as)\s+(.+)$/.exec(text)?.[1]?.trim();
-        return name && focusedGroup ? { type: "rename", id: focusedGroup.id, name } : undefined;
-      }
-      case "widget.open":
-        return { type: "widget.open", widget: lower.includes("transcript") ? "transcript" : "notes", ...(placement ? { placement } : {}) };
       case "page.back":
       case "page.forward":
       case "page.close":
       case "page.reload":
         return { type: action };
+      default:
+        return undefined;
     }
   })();
   if (command === undefined) return defer(`couldn't fill in ${action}`);
