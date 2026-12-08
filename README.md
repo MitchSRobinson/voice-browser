@@ -20,11 +20,11 @@ npm run typecheck
 
 ## Voice
 
-Copy `.env.example` to `.env` and add a Deepgram key (speech to text) and an OpenRouter key (the assistant, GPT-6 Luna by default). Then press **⌥Space** or click the voice pill in the top bar to start listening, and speak a request such as "open my inbox" or "jump to the pricing section".
+Copy `.env.example` to `.env` and add a Deepgram key (speech to text) and an OpenRouter key (the assistant, GPT-6 Luna by default). Then press **⌥Space** or click the voice dot in the top right to start listening, and speak a request such as "open my inbox" or "jump to the pricing section".
 
 1. The browser records the microphone and streams it to Deepgram, which sends back live text. A pause ends a request.
 2. The assistant (`src/main/agent/`) gets the request plus an outline of the browser, and calls the same commands the API offers until it's done.
-3. The browser acts rather than talks back. A few words of status, or a confirmation question, show in the pill.
+3. The browser acts rather than talks back. The dot shows the state: grey off, red listening, green working. Hover it for the latest status or question.
 
 Say "stop" or "cancel" to interrupt a request. Requests run one at a time, in order. The assistant asks before anything that can't be undone, such as sending an email.
 

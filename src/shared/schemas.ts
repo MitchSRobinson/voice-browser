@@ -180,7 +180,7 @@ export const Command = z.discriminatedUnion("type", [
     .describe("Add a line to a live transcript widget."),
   z
     .strictObject({ type: z.literal("voice.status"), state: z.enum(VOICE_STATES), text: z.string().optional() })
-    .describe("Show what the voice side is doing in the browser's status pill."),
+    .describe("Show what the voice side is doing on the browser's voice dot."),
   z
     .strictObject({
       type: z.literal("voice.listen"),

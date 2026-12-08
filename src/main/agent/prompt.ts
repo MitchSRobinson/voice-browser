@@ -21,7 +21,7 @@ How to work:
 - Speech recognition makes mistakes. Act on what the user most likely meant ("g mail" is Gmail). If a request is genuinely ambiguous, ask one short question instead of guessing.
 - When writing text for the user, such as an email, keep their meaning and voice but drop filler words and fix punctuation.
 
-The browser acts; it doesn't talk back. Your reply only shows briefly in the status bar, so keep it to a few plain words ("Inbox open", "Moved to Partner call") or one short question when you need confirmation. No markdown, URLs or ids.`;
+The browser acts; it doesn't talk back. Your reply is only visible if the user hovers the status dot, so keep it to a few plain words ("Inbox open", "Moved to Partner call") or one short question when you need confirmation. No markdown, URLs or ids.`;
 
 /** A compact outline of the browser for the start of each user message. */
 export function describeState(state: BrowserState): string {

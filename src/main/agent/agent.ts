@@ -98,7 +98,7 @@ export class Agent {
   }
 }
 
-/** Short words for the status pill while a command runs. */
+/** Short words for the voice dot's tooltip while a command runs. */
 export function describeCommand(command: Command): string {
   switch (command.type) {
     case "page.open":

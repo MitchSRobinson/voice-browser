@@ -17,7 +17,7 @@ export type VoiceControl = {
 /**
  * Microphone → Deepgram → assistant → browser commands. The renderer records
  * the mic; this side holds the API keys and the conversation. The browser
- * acts rather than talks back: the reply only shows in the status pill.
+ * acts rather than talks back: the reply only shows when hovering the voice dot.
  */
 export class VoiceController implements VoiceControl {
   #transcriber: DeepgramTranscriber | undefined;
@@ -41,7 +41,7 @@ export class VoiceController implements VoiceControl {
       this.#stopListening();
       return { isListening: false };
     }
-    // The ⌥Space shortcut has nowhere else to show a failure, so the pill says why.
+    // The ⌥Space shortcut has nowhere else to show a failure, so the voice dot says why.
     return this.#startListening().catch((err: unknown) => {
       this.#setVoice("idle", err instanceof Error ? err.message : String(err));
       throw err;
@@ -111,7 +111,7 @@ export class VoiceController implements VoiceControl {
       return;
     }
     this.ask(event.text).catch((err: unknown) => {
-      // The pill already shows the failure; this keeps the cause in the log.
+      // The voice dot already shows the failure; this keeps the cause in the log.
       console.warn(err instanceof Error ? `${err.message}: ${String(err.cause)}` : err);
     });
   }
