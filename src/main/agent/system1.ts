@@ -44,6 +44,7 @@ type Action = keyof typeof ACTIONS;
 const ALL_THE_WAY_PX = 100_000;
 const TO_TOP = /\b(top|all the way up|beginning)\b/;
 const TO_BOTTOM = /\b(bottom|all the way down|end of the page)\b/;
+const IN_PAGE_TARGET = /\b(tab|group)\b/;
 const IN_PAGE = /\b(article|link|result|story|stories|video|button|post|first|second|third|last)\b/;
 const GO_THERE: ReadonlySet<string> = new Set(["page.open", "group.focus", "page.focus"]);
 
@@ -105,6 +106,22 @@ export type System1 = (text: string, state: BrowserState, signal?: AbortSignal) 
 
 /** Places Jev can pick as the target: known apps, plus every group and page that's open now. */
 export type Targets = Record<string, { label: string; groupId?: string; pageId?: string; url?: string }>;
+
+const GENERIC_WORDS = new Set(["the", "and", "page", "group", "news", "home", "new", "tab", "google", "app", "website"]);
+const SPOKEN_NAMES: Record<string, RegExp> = {
+  "mail.google.com": /\b(g ?mail|e-?mails?|inbox|mail)\b/,
+  "bbc.co.uk/news": /\bbbc\b/,
+  "meet.google.com": /\bmeet(ing)?\b/,
+  "docs.google.com": /\bdocs?\b/,
+};
+
+/** Whether the user's words actually name this target. */
+export function isNamed(target: Targets[string], lower: string): boolean {
+  const spoken = target.url ? SPOKEN_NAMES[target.url] : undefined;
+  if (spoken) return spoken.test(lower);
+  const words = (target.label.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !GENERIC_WORDS.has(w));
+  return words.some((w) => new RegExp(`\\b${w}`).test(lower));
+}
 
 export function buildTargets(state: BrowserState): Targets {
   const targets: Targets = Object.fromEntries(Object.entries(APPS).map(([key, app]) => [key, { label: app.label, url: app.url }]));
@@ -199,7 +216,9 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
   if (base.needsReasoning > MAX_NEEDS_REASONING) return defer(`needs reasoning ${base.needsReasoning.toFixed(2)}`);
 
   const lower = text.toLowerCase();
-  const target = targets[answers.target.choice];
+  const chosen = targets[answers.target.choice];
+  // Jev sometimes picks a target the user never named ("go to news and events" → BBC News). Only trust one that was said.
+  const target = chosen && (answers.target.choice === "other" || isNamed(chosen, lower)) ? chosen : undefined;
   const side = answers.side.choice;
   const placement: Placement | undefined =
     side === "left" || side === "right" || side === "top" || side === "bottom"
@@ -223,10 +242,12 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
         return { type: "page.open", url, ...(placement ? { placement } : {}) };
       }
       case "group.focus": {
+        if (IN_PAGE.test(lower) && !IN_PAGE_TARGET.test(lower)) return undefined;
         const groupId = target?.groupId ?? (target?.url ? groupShowing(state, target.url) : undefined);
         return groupId ? { type: "group.focus", groupId } : target?.url ? { type: "page.open", url: target.url } : undefined;
       }
       case "page.focus": {
+        if (IN_PAGE.test(lower) && !IN_PAGE_TARGET.test(lower)) return undefined;
         const pageId = target?.pageId ?? (target?.url ? pageShowing(state, target.url) : undefined);
         return pageId ? { type: "page.focus", pageId } : undefined;
       }

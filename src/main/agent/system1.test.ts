@@ -39,6 +39,13 @@ describe("decideFromAnswers", () => {
     expect(up("scroll")).toEqual([]);
   });
 
+  it("only goes to a target the user actually named", () => {
+    expect(decideFromAnswers(answers("page.open", { target: "bbc_news" }), "go to news and events", state, targets).commands).toEqual([]);
+    expect(decideFromAnswers(answers("page.open", { target: "bbc_news" }), "open the bbc", state, targets).commands).toEqual([
+      { type: "page.open", url: "bbc.co.uk/news" },
+    ]);
+  });
+
   it("leaves things inside a page to System 2", () => {
     const decision = decideFromAnswers(answers("page.open", { target: "bbc_news" }), "open the article about pedro pascal", state, targets);
     expect(decision.commands).toEqual([]);
