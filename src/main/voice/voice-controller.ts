@@ -14,6 +14,12 @@ const STOP_WORDS = /^(stop|cancel|never ?mind|forget it)[.!]?$/i;
 const AWAIT_ANSWER_MS = 2 * 60_000;
 /** How long to wait for the rest of a sentence Deepgram cut at a pause. */
 const UNFINISHED_HOLD_MS = 1_200;
+/** Jev starts on the words heard so far once they've been steady this long, so its answer is ready when the sentence ends. */
+const SPECULATE_AFTER_MS = 120;
+const MAX_SPECULATIONS = 20;
+
+/** Text compared without case, punctuation or extra spaces: "Scroll down." and "scroll down" are the same request. */
+const speechKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 
 export type VoiceControl = {
   setListening(on: boolean | undefined): Promise<{ isListening: boolean }>;
@@ -37,6 +43,12 @@ export class VoiceController implements VoiceControl {
   #dropUpToRequestId = 0;
   #lastQuestionAtMs: number | undefined;
   #unfinished: { text: string; timer: NodeJS.Timeout } | undefined;
+  /** Jev decisions started on partial speech, by speechKey. */
+  #speculations = new Map<string, Promise<System1Decision | undefined>>();
+  #speculateTimer: NodeJS.Timeout | undefined;
+  /** When the words last changed: roughly when the user stopped talking. */
+  #lastWordsAtMs = 0;
+  #lastWords = "";
 
   constructor(
     private readonly options: {
@@ -107,11 +119,13 @@ export class VoiceController implements VoiceControl {
    * System 1 (Jev) decides as soon as a request is heard: chatter is dropped without touching the queue,
    * and a real request also stops a slow one still running, since the user has moved on.
    */
-  ask(text: string): Promise<AgentReply> {
+  ask(text: string, timing = ""): Promise<AgentReply> {
     const heardMs = performance.now();
     return this.#decide(text).then((decision) => {
+      const jevWaitMs = Math.round(performance.now() - heardMs);
+      const timings = `${timing}Jev wait ${jevWaitMs} ms${decision?.isSpeculative ? " (started early)" : ""}`;
       if (decision?.ignore) {
-        console.log(`[S1] “${text}” → ignored as chatter (${decision.confidence.toFixed(2)}, ${decision.ms} ms)`);
+        console.log(`[S1] “${text}” → ignored as chatter (${decision.confidence.toFixed(2)}; ${timings})`);
         return { reply: "", steps: [], isIgnored: true };
       }
       const requestId = ++this.#lastRequestId;
@@ -119,7 +133,7 @@ export class VoiceController implements VoiceControl {
       if (this.options.system1) this.#turn?.abort();
       const run = this.#queue.then(() => {
         if (requestId <= this.#dropUpToRequestId) throw new Error(`Dropped “${text}”: a newer request or stop came first`);
-        return this.#runTurn(text, decision, heardMs);
+        return this.#runTurn(text, decision, heardMs, timings);
       });
       this.#queue = run.catch(() => undefined);
       return run;
@@ -127,13 +141,29 @@ export class VoiceController implements VoiceControl {
   }
 
   /** Jev's decision, or undefined when System 1 is off or failed (the request then goes to System 2). */
-  async #decide(text: string): Promise<System1Decision | undefined> {
+  async #decide(text: string): Promise<(System1Decision & { isSpeculative?: boolean }) | undefined> {
+    const early = this.#speculations.get(speechKey(text));
+    const decision = early ? await early.then((d) => d && { ...d, isSpeculative: true }) : await this.#askJev(text);
+    // "yes" or "send it" answers the assistant's question, so it is never chatter.
+    return decision?.ignore && this.#isAwaitingAnswer() ? { ...decision, ignore: false, reason: "answering a question" } : decision;
+  }
+
+  /** Starts Jev on the words heard so far, keyed so the final sentence can reuse the answer. */
+  #speculate(text: string): Promise<System1Decision | undefined> {
+    const key = speechKey(text);
+    const existing = this.#speculations.get(key);
+    if (existing) return existing;
+    const decision = this.#askJev(text);
+    this.#speculations.set(key, decision);
+    if (this.#speculations.size > MAX_SPECULATIONS) this.#speculations.delete(this.#speculations.keys().next().value!);
+    return decision;
+  }
+
+  async #askJev(text: string): Promise<System1Decision | undefined> {
     const { system1, execute } = this.options;
     if (!system1 || !execute) return undefined;
     try {
-      const decision = await system1(text, this.options.store.state);
-      // "yes" or "send it" answers the assistant's question, so it is never chatter.
-      return decision.ignore && this.#isAwaitingAnswer() ? { ...decision, ignore: false, reason: "answering a question" } : decision;
+      return await system1(text, this.options.store.state);
     } catch (err) {
       console.warn(`[S1] “${text}” → error, deferring: ${err instanceof Error ? err.message : String(err)}`);
       return undefined;
@@ -144,14 +174,14 @@ export class VoiceController implements VoiceControl {
     return this.#lastQuestionAtMs !== undefined && Date.now() - this.#lastQuestionAtMs < AWAIT_ANSWER_MS;
   }
 
-  async #runTurn(text: string, decision: System1Decision | undefined, heardMs: number): Promise<AgentReply> {
+  async #runTurn(text: string, decision: System1Decision | undefined, heardMs: number, timings: string): Promise<AgentReply> {
     const { agent } = this.options;
     if (!agent) throw new Error("Add OPENROUTER_API_KEY to .env to use the assistant");
     const turn = new AbortController();
     this.#turn = turn;
     this.#setVoice("thinking", `“${text}”`);
     try {
-      const fast = decision ? await this.#runSystem1(text, decision, turn.signal, heardMs) : undefined;
+      const fast = decision ? await this.#runSystem1(text, decision, turn.signal, heardMs, timings) : undefined;
       if (fast) {
         this.#setVoice(this.#restingState(), fast.reply);
         return fast;
@@ -176,7 +206,7 @@ export class VoiceController implements VoiceControl {
    * System 1: if Jev is sure this is plain browser commands, run them and skip the assistant.
    * Returns undefined to hand the request to System 2 unchanged: when Jev defers or a command fails.
    */
-  async #runSystem1(text: string, decision: System1Decision, signal: AbortSignal, heardMs: number): Promise<AgentReply | undefined> {
+  async #runSystem1(text: string, decision: System1Decision, signal: AbortSignal, heardMs: number, timings: string): Promise<AgentReply | undefined> {
     const { execute } = this.options;
     const facts = `${decision.action} ${decision.confidence.toFixed(2)}, needs reasoning ${decision.needsReasoning.toFixed(2)}, Jev ${decision.ms} ms`;
     if (!execute || !decision.commands.length) {
@@ -184,6 +214,7 @@ export class VoiceController implements VoiceControl {
       return undefined;
     }
     const steps: AgentReply["steps"] = [];
+    const executeStartMs = performance.now();
     for (const command of decision.commands) {
       signal.throwIfAborted();
       try {
@@ -196,16 +227,28 @@ export class VoiceController implements VoiceControl {
       }
     }
     this.#lastQuestionAtMs = undefined;
-    console.log(`[S1] “${text}” → ${decision.commands.map((c) => c.type).join(", ")} (${facts}; done in ${Math.round(performance.now() - heardMs)} ms)`);
+    const executeMs = Math.round(performance.now() - executeStartMs);
+    console.log(
+      `[S1] “${text}” → ${decision.commands.map((c) => c.type).join(", ")} (${facts}; ${timings}, execute ${executeMs} ms, after final text ${Math.round(performance.now() - heardMs)} ms)`,
+    );
     return { reply: `S1 · ${describeCommand(decision.commands.at(-1)!)}`, steps, isIgnored: false };
   }
 
   #onTranscript(event: TranscriptEvent): void {
     if (event.type === "interim") {
-      if (this.#unfinished) this.#holdUnfinished(this.#unfinished.text); // still talking: keep waiting
+      if (event.text !== this.#lastWords) {
+        this.#lastWords = event.text;
+        this.#lastWordsAtMs = performance.now();
+        if (this.#unfinished) this.#holdUnfinished(this.#unfinished.text); // still talking: keep waiting
+        clearTimeout(this.#speculateTimer);
+        if (this.options.system1) this.#speculateTimer = setTimeout(() => void this.#speculate(event.text), SPECULATE_AFTER_MS);
+      }
       if (!this.#turn) this.#setVoice("listening", event.text);
       return;
     }
+    clearTimeout(this.#speculateTimer);
+    const deepgramMs = this.#lastWordsAtMs ? Math.round(performance.now() - this.#lastWordsAtMs) : 0;
+    this.#lastWords = "";
     if (STOP_WORDS.test(event.text.trim())) {
       this.#clearUnfinished();
       this.#turn?.abort();
@@ -216,15 +259,23 @@ export class VoiceController implements VoiceControl {
     const text = this.#unfinished ? `${this.#unfinished.text} ${event.text}` : event.text;
     this.#clearUnfinished();
     if (!/[.?!]["”']?$/.test(text.trim())) {
-      this.#holdUnfinished(text);
+      this.#holdUnfinished(text, deepgramMs);
       return;
     }
-    this.#send(text);
+    this.#send(text, `Deepgram ~${deepgramMs} ms, join 0 ms, `);
   }
 
-  #holdUnfinished(text: string): void {
+  /** Waits for the rest of a sentence, unless Jev is already sure the words so far are a complete command. */
+  #holdUnfinished(text: string, deepgramMs = 0): void {
     if (this.#unfinished) clearTimeout(this.#unfinished.timer);
-    this.#unfinished = { text, timer: setTimeout(() => this.#send(text), UNFINISHED_HOLD_MS) };
+    const heldMs = performance.now();
+    const timing = () => `Deepgram ~${deepgramMs} ms, join ${Math.round(performance.now() - heldMs)} ms, `;
+    const unfinished = { text, timer: setTimeout(() => this.#send(text, timing()), UNFINISHED_HOLD_MS) };
+    this.#unfinished = unfinished;
+    if (!this.options.system1) return;
+    void this.#speculate(text).then((decision) => {
+      if (this.#unfinished === unfinished && decision?.commands.length) this.#send(text, timing());
+    });
   }
 
   #clearUnfinished(): void {
@@ -232,9 +283,9 @@ export class VoiceController implements VoiceControl {
     this.#unfinished = undefined;
   }
 
-  #send(text: string): void {
+  #send(text: string, timing = ""): void {
     this.#clearUnfinished();
-    this.ask(text).catch((err: unknown) => {
+    this.ask(text, timing).catch((err: unknown) => {
       // The voice dot already shows the failure; this keeps the cause in the log.
       console.warn(err instanceof Error ? `${err.message}: ${String(err.cause)}` : err);
     });
