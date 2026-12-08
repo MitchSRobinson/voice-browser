@@ -574,6 +574,9 @@ function handleUiEvent(event: UiEvent): void {
     case "mic":
       setMic(event.isOn);
       return;
+    case "toast":
+      showToast(event.message);
+      return;
   }
 }
 

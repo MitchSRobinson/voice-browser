@@ -3,6 +3,7 @@ import { DeepgramMessage, type TranscriptEvent, UtteranceAssembler } from "./utt
 const LISTEN_URL = "wss://api.deepgram.com/v1/listen";
 /** Silence that ends a spoken command. Mitch's original 500 ms: shorter cuts sentences up and hurts System 2's accuracy. Quick commands still act early on partial speech. */
 const ENDPOINTING_MS = 500;
+const KEY_TERMS = ["tab", "NASA", "BBC", "Slack", "Gmail", "Notion", "NHS", "Sanctuary"];
 /** Fallback end of utterance when background noise hides the pause. */
 const UTTERANCE_END_MS = 1_000;
 const NORMAL_CLOSURE = 1_000;
@@ -45,6 +46,8 @@ export class DeepgramTranscriber {
       utterance_end_ms: String(UTTERANCE_END_MS),
       vad_events: "true",
     });
+    // Words Deepgram mishears in this app ("close the stub", "Nazah"): nova-3 listens out for key terms.
+    if (options.model.startsWith("nova-3")) for (const term of KEY_TERMS) params.append("keyterm", term);
     // Deepgram accepts the key as a WebSocket subprotocol, which works where headers can't be set.
     const socket = new WebSocket(`${LISTEN_URL}?${params}`, ["token", options.apiKey]);
     await new Promise<void>((resolve, reject) => {

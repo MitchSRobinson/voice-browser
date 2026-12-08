@@ -13,7 +13,7 @@ const STOP_WORDS = /^(stop|cancel|never ?mind|forget it)[.!]?$/i;
 /** After the assistant asks a question, a short reply is an answer, not chatter. */
 const AWAIT_ANSWER_MS = 2 * 60_000;
 /** How long to wait for the rest of a sentence Deepgram cut at a pause. */
-const UNFINISHED_HOLD_MS = 1_200;
+const UNFINISHED_HOLD_MS = 2_000;
 const CARRY_MS = 5_000;
 /** Jev starts on the words heard so far once they've been steady this long, so its answer is ready when the sentence ends. */
 const SPECULATE_AFTER_MS = 120;
@@ -204,6 +204,8 @@ export class VoiceController implements VoiceControl {
       if (!result.isIgnored) this.#lastQuestionAtMs = result.reply.trim().endsWith("?") ? Date.now() : undefined;
       const reply = result.isIgnored ? "" : this.options.system1 ? `S2 · ${result.reply}` : result.reply;
       this.#setVoice(this.#restingState(), reply);
+      // A question would otherwise only show on hover, and the browser would seem not to be listening.
+      if (!result.isIgnored && result.reply.trim().endsWith("?")) this.options.sendUi({ type: "toast", message: result.reply });
       return { ...result, reply };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

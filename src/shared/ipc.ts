@@ -17,7 +17,8 @@ export type Slot = { pageId: string; x: number; y: number; width: number; height
 export type UiEvent =
   | { type: "omnibox"; mode: "navigate" | "new-tab" }
   | { type: "notes.find"; pageId: string; text: string }
-  | { type: "mic"; isOn: boolean };
+  | { type: "mic"; isOn: boolean }
+  | { type: "toast"; message: string };
 
 export type CommandResult = { ok: true; result: unknown } | { ok: false; error: string };
 
