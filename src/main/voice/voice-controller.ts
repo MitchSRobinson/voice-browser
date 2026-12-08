@@ -21,8 +21,18 @@ const MAX_SPECULATIONS = 20;
  * Short, harmless commands run as soon as Jev is sure of the words so far, without waiting for Deepgram to
  * decide the sentence is over (which can take seconds in a noisy room). Only these, and only a few words.
  */
-const ACT_EARLY: ReadonlySet<string> = new Set(["page.scroll", "page.back", "page.forward", "page.zoom", "page.reload"]);
-const ACT_EARLY_MAX_WORDS = 4;
+const ACT_EARLY: ReadonlySet<string> = new Set([
+  "page.scroll",
+  "page.back",
+  "page.forward",
+  "page.zoom",
+  "page.reload",
+  // Going somewhere: Jev only fills these in for a known app, an open group or page, or a spoken address.
+  "page.open",
+  "page.focus",
+  "group.focus",
+]);
+const ACT_EARLY_MAX_WORDS = 6;
 
 /** Text compared without case, punctuation or extra spaces: "Scroll down." and "scroll down" are the same request. */
 const speechKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();

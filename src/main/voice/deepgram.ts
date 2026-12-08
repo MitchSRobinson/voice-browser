@@ -2,7 +2,7 @@ import { DeepgramMessage, type TranscriptEvent, UtteranceAssembler } from "./utt
 
 const LISTEN_URL = "wss://api.deepgram.com/v1/listen";
 /** Silence that ends a spoken command. Short for speed: the voice controller joins a sentence cut at a longer pause. */
-const ENDPOINTING_MS = 300;
+const ENDPOINTING_MS = 200;
 /** Fallback end of utterance when background noise hides the pause. */
 const UTTERANCE_END_MS = 1_000;
 const NORMAL_CLOSURE = 1_000;
