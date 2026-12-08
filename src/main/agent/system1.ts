@@ -245,6 +245,8 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
         return { type: "page.open", url, ...(action === "page.open" && placement ? { placement } : {}) };
       }
       case "page.scroll":
+        // "On the BBC panel, scroll down" names a page: System 2 picks it, Jev would scroll whatever has focus.
+        if (/\b(?:on|in) (?:(?:the|my) )?(?!(?:the|my|page|top|bottom)\b)\w+/.test(lower)) return undefined;
         if (TO_TOP.test(lower)) return { type: "page.scroll", direction: "up", amount: ALL_THE_WAY_PX };
         if (TO_BOTTOM.test(lower)) return { type: "page.scroll", direction: "down", amount: ALL_THE_WAY_PX };
         // "Scroll" alone is often half-heard ("scroll … up"): wait for the direction.

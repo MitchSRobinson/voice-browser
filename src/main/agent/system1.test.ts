@@ -39,6 +39,8 @@ describe("decideFromAnswers", () => {
     expect(up("scroll to the bottom of the page")).toEqual([{ type: "page.scroll", direction: "down", amount: 100_000 }]);
     expect(up("scroll up")).toEqual([{ type: "page.scroll", direction: "up" }]);
     expect(up("scroll")).toEqual([]);
+    expect(up("on the bbc panel, scroll up")).toEqual([]);
+    expect(up("scroll up on the page")).toEqual([{ type: "page.scroll", direction: "up" }]);
   });
 
   it("only goes to a target the user actually named", () => {
