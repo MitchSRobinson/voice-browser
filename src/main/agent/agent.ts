@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Command } from "../../shared/schemas";
 import type { Chat, ChatMessage, ContentPart, ToolCall } from "./openrouter";
-import { SYSTEM_PROMPT } from "./prompt";
+import { IGNORE_REPLY, SYSTEM_PROMPT } from "./prompt";
 import type { ToolCatalog } from "./tools";
 
 const MAX_STEPS = 12;
@@ -14,7 +14,8 @@ const CONVERSATION_TTL_MS = 10 * 60_000;
 const MAX_PROGRESS_CHARS = 40;
 
 export type AgentStep = { command: string; ok: boolean; error?: string };
-export type AgentReply = { reply: string; steps: AgentStep[] };
+/** `isIgnored`: the request was speech not meant for the browser, so nothing was done. */
+export type AgentReply = { reply: string; steps: AgentStep[]; isIgnored: boolean };
 
 export type AgentOptions = {
   chat: Chat;
@@ -71,10 +72,12 @@ export class Agent {
       if (images.length) turnMessages.push({ role: "user", content: [{ type: "text", text: "Screenshots from those tools:" }, ...images] });
     }
 
+    // Overheard speech stays out of the conversation so a follow-up still refers to the last real request.
+    if (reply === IGNORE_REPLY && !steps.length) return { reply: "", steps, isIgnored: true };
     const finalReply = reply ?? "Sorry, that took too many steps, so I stopped.";
     const finalMessages = reply === undefined ? [...turnMessages, { role: "assistant" as const, content: finalReply }] : turnMessages;
     this.#history = [...history, { messages: [spoken, ...finalMessages], atMs: nowMs }].slice(-MAX_HISTORY_TURNS);
-    return { reply: finalReply, steps };
+    return { reply: finalReply, steps, isIgnored: false };
   }
 
   async #runTool(call: ToolCall): Promise<ToolOutcome> {

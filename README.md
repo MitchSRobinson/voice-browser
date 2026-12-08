@@ -26,7 +26,7 @@ Copy `.env.example` to `.env` and add a Deepgram key (speech to text) and an Ope
 2. The assistant (`src/main/agent/`) gets the request plus an outline of the browser, and calls the same commands the API offers until it's done.
 3. The browser acts rather than talks back. The dot shows the state: grey off, red listening, green working. Hover it for the latest status or question.
 
-Say "stop" or "cancel" to interrupt a request. Requests run one at a time, in order. The assistant asks before anything that can't be undone, such as sending an email.
+Say "stop" or "cancel" to interrupt a request, or turn listening off to stop everything. Requests run one at a time; if you speak again while one runs, only the newest waits. Speech that isn't meant for the browser, such as talking to someone in the room, is ignored. The assistant asks before anything that can't be undone, such as sending an email.
 
 To try the assistant without a microphone: `vb agent.ask text="open BBC News in a split on the right"`.
 

@@ -104,8 +104,8 @@ PDFs keep their text out of reach of `page.snapshot`; use `page.screenshot` to r
 | `notes.set` | `pageId`, `text` (Markdown headings, lists and paragraphs) |
 | `transcript.append` | `pageId`, `text`, `speaker?` |
 | `voice.status` | `state`: `idle`, `listening`, `thinking` or `speaking`; `text?` shown when hovering the voice dot |
-| `voice.listen` | `on?`: start or stop listening to the microphone. Leave it out to toggle. Needs `DEEPGRAM_API_KEY`. |
-| `agent.ask` | `text`: give the built-in assistant a request as if it were spoken. Returns `reply` and the `steps` it took. Needs `OPENROUTER_API_KEY`. |
+| `voice.listen` | `on?`: start or stop listening to the microphone. Leave it out to toggle. Stopping also cancels whatever the assistant is doing. Needs `DEEPGRAM_API_KEY`. |
+| `agent.ask` | `text`: give the built-in assistant a request as if it were spoken. Returns `reply`, the `steps` it took and `isIgnored` (the words weren't meant for the browser, so it did nothing). One request runs at a time; a newer one replaces any still waiting. Needs `OPENROUTER_API_KEY`. |
 
 The built-in assistant's tools are these same commands, minus `agent.ask` and `voice.status`.
 

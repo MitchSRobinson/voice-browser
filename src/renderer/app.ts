@@ -435,7 +435,7 @@ function findInNotes(pageId: string, text: string): void {
 // ---- Voice ----
 
 async function startMic(): Promise<void> {
-  const session = ++micSession;
+  const session = micSession;
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
@@ -458,12 +458,11 @@ async function startMic(): Promise<void> {
 
 function setMic(isOn: boolean): void {
   voiceButton.setAttribute("aria-pressed", String(isOn));
-  if (!isOn) {
-    micSession++;
-    stopMic?.();
-    stopMic = undefined;
-    return;
-  }
+  // A second recorder would keep the mic on after "off" and mix two audio streams into one transcription.
+  micSession++;
+  stopMic?.();
+  stopMic = undefined;
+  if (!isOn) return;
   startMic().catch((err: unknown) => {
     showToast(`Microphone: ${err instanceof Error ? err.message : String(err)}`);
     send({ type: "voice.listen", on: false });
