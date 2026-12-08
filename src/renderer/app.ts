@@ -28,10 +28,10 @@ const TOAST_MS = 5_000;
 const HIGHLIGHT_MS = 2_000;
 const MIC_CHUNK_MS = 250;
 const VOICE_LABELS: Record<VoiceState, string> = {
-  idle: "Voice idle",
-  listening: "Listening…",
-  thinking: "Thinking…",
-  speaking: "Speaking…",
+  idle: "Voice off",
+  listening: "Listening",
+  thinking: "Working",
+  speaking: "Speaking",
 };
 
 const vb = window.vb;
@@ -39,8 +39,8 @@ const sidebar = byId("sidebar");
 const stage = byId("stage");
 const omnibox = byId("omnibox") as HTMLInputElement;
 const omniboxForm = byId("omnibox-form") as HTMLFormElement;
-const voicePill = byId("voice");
-const voiceText = byId("voice-text");
+const voiceButton = byId("voice");
+const voiceStatus = byId("voice-status");
 const backButton = byId("back") as HTMLButtonElement;
 const forwardButton = byId("forward") as HTMLButtonElement;
 const reloadButton = byId("reload") as HTMLButtonElement;
@@ -91,8 +91,12 @@ function renderTopbar({ browser, voice }: AppSnapshot): void {
   if (document.activeElement !== omnibox) omnibox.value = browsing?.url ?? "";
   omnibox.classList.toggle("new-tab", omniboxMode === "new-tab");
   omnibox.placeholder = omniboxMode === "new-tab" ? "Open in a new tab: type a URL or search" : "Type a URL or search";
-  voicePill.dataset.state = voice.state;
-  voiceText.textContent = voice.text || VOICE_LABELS[voice.state];
+  const label = VOICE_LABELS[voice.state];
+  voiceButton.dataset.state = voice.state;
+  voiceButton.setAttribute("aria-label", label);
+  // The latest status or question stays out of sight until hovered.
+  voiceButton.title = `${voice.text ? `${label}: ${voice.text}` : label} (⌥Space)`;
+  if (voiceStatus.textContent !== label) voiceStatus.textContent = label;
 }
 
 function setOmniboxMode(mode: "navigate" | "new-tab"): void {
@@ -115,7 +119,7 @@ omnibox.addEventListener("keydown", (event) => {
   if (event.key === "Escape") omnibox.blur();
 });
 backButton.addEventListener("click", () => send({ type: "page.back" }));
-voicePill.addEventListener("click", () => send({ type: "voice.listen" }));
+voiceButton.addEventListener("click", () => send({ type: "voice.listen" }));
 forwardButton.addEventListener("click", () => send({ type: "page.forward" }));
 reloadButton.addEventListener("click", () => send({ type: "page.reload" }));
 
@@ -453,7 +457,7 @@ async function startMic(): Promise<void> {
 }
 
 function setMic(isOn: boolean): void {
-  voicePill.setAttribute("aria-pressed", String(isOn));
+  voiceButton.setAttribute("aria-pressed", String(isOn));
   if (!isOn) {
     micSession++;
     stopMic?.();
