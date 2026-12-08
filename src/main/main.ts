@@ -7,6 +7,7 @@ import { Command } from "../shared/schemas";
 import { Agent } from "./agent/agent";
 import { createOpenRouterChat } from "./agent/openrouter";
 import { describeState } from "./agent/prompt";
+import { createJev } from "./agent/system1";
 import { buildToolCatalog } from "./agent/tools";
 import { startApiServer } from "./api-server";
 import { runCommand } from "./commands";
@@ -62,7 +63,10 @@ async function start(): Promise<void> {
         onProgress: (text) => store.setVoice({ state: "thinking", text }),
       })
     : undefined;
-  const voice = new VoiceController({ store, env, agent, sendUi });
+  const system1 =
+    env.OPENROUTER_API_KEY && env.VB_SYSTEM1 === "jev" ? createJev({ apiKey: env.OPENROUTER_API_KEY, model: env.VB_JEV_MODEL }) : undefined;
+  console.log(`System 1: ${system1 ? env.VB_JEV_MODEL : "off"}; System 2: ${agent ? env.VB_AGENT_MODEL : "off"}`);
+  const voice = new VoiceController({ store, env, agent, sendUi, system1, execute });
   const views: ViewManager = new ViewManager(window, browserSession, store, (url, openerPageId) => {
     const group = store.state.groups.find((g) => g.id === store.state.focusedGroupId);
     void execute({
