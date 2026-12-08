@@ -300,7 +300,8 @@ export class VoiceController implements VoiceControl {
     const startedMs = performance.now();
     void this.#speculate(text).then((decision) => {
       const isStillTheWords = this.#lastWords === text;
-      const isShort = speechKey(text).split(" ").length <= ACT_EARLY_MAX_WORDS;
+      const words = speechKey(text).split(" ").length;
+      const isShort = words >= 2 && words <= ACT_EARLY_MAX_WORDS; // one word ("Open", "Scroll") is usually half a command
       const isHarmless = !!decision?.commands.length && decision.commands.every((c) => ACT_EARLY.has(c.type));
       if (!isStillTheWords || !isShort || !isHarmless || this.#unfinished) return;
       this.#actedEarlyKey = speechKey(text);
