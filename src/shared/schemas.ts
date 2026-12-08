@@ -181,6 +181,15 @@ export const Command = z.discriminatedUnion("type", [
   z
     .strictObject({ type: z.literal("voice.status"), state: z.enum(VOICE_STATES), text: z.string().optional() })
     .describe("Show what the voice side is doing in the browser's status pill."),
+  z
+    .strictObject({
+      type: z.literal("voice.listen"),
+      on: z.boolean().optional().describe("Leave out to toggle."),
+    })
+    .describe("Start or stop listening to the microphone."),
+  z
+    .strictObject({ type: z.literal("agent.ask"), text: z.string().min(1) })
+    .describe("Ask the built-in assistant to do something, as if the user had said it. Returns its reply and the steps it took."),
 ]);
 export type Command = z.infer<typeof Command>;
 export type CommandType = Command["type"];

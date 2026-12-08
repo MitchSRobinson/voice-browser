@@ -4,14 +4,20 @@ import { focusedGroup } from "../shared/browser-state";
 import { IPC, type Slot, type UiEvent } from "../shared/ipc";
 import type { AppSnapshot } from "../shared/model";
 import { Command } from "../shared/schemas";
+import { Agent } from "./agent/agent";
+import { createOpenRouterChat } from "./agent/openrouter";
+import { describeState } from "./agent/prompt";
+import { buildToolCatalog } from "./agent/tools";
 import { startApiServer } from "./api-server";
 import { runCommand } from "./commands";
+import { loadEnv } from "./env";
 import { installMenu } from "./menu";
 import { loadPinnedGroups, savePinnedGroups } from "./persistence";
 import { seedState } from "./seed";
 import { configureSession } from "./session";
 import { Store } from "./store";
 import { ViewManager } from "./views";
+import { VoiceController } from "./voice/voice-controller";
 
 const SAVE_DEBOUNCE_MS = 500;
 const PARTITION = "persist:voice-browser";
@@ -23,6 +29,7 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 
 async function start(): Promise<void> {
   await app.whenReady();
+  const env = loadEnv(app.getAppPath());
   const dataDirectory = app.getPath("userData");
   const store = new Store((await loadPinnedGroups(dataDirectory)) ?? seedState(Date.now()));
   const browserSession = session.fromPartition(PARTITION);
@@ -41,7 +48,21 @@ async function start(): Promise<void> {
   });
 
   const sendUi = (event: UiEvent) => window.webContents.send(IPC.ui, event);
-  const execute = (command: Command) => runCommand(command, { store, views, sendUi });
+  const execute = (command: Command): Promise<unknown> => runCommand(command, { store, views, sendUi, voice });
+  const agent = env.OPENROUTER_API_KEY
+    ? new Agent({
+        chat: createOpenRouterChat({
+          apiKey: env.OPENROUTER_API_KEY,
+          model: env.VB_AGENT_MODEL,
+          reasoningEffort: env.VB_AGENT_REASONING_EFFORT,
+        }),
+        catalog: buildToolCatalog(),
+        execute,
+        describeState: () => describeState(store.state),
+        onProgress: (text) => store.setVoice({ state: "thinking", text }),
+      })
+    : undefined;
+  const voice = new VoiceController({ store, env, agent, sendUi });
   const views: ViewManager = new ViewManager(window, browserSession, store, (url, openerPageId) => {
     const group = store.state.groups.find((g) => g.id === store.state.focusedGroupId);
     void execute({
@@ -89,6 +110,7 @@ async function start(): Promise<void> {
   ipcMain.on(IPC.slots, (_event, slots: Slot[]) => views.setSlots(slots));
   ipcMain.on(IPC.suspendViews, (_event, isSuspended: boolean) => views.setSuspended(isSuspended));
   ipcMain.on(IPC.ready, () => sendSnapshot());
+  ipcMain.on(IPC.audio, (_event, chunk: unknown) => voice.receiveAudio(chunk));
 
   installMenu({
     run: (command) => {

@@ -20,9 +20,9 @@
         <form id="omnibox-form" autocomplete="off">
           <input id="omnibox" type="text" spellcheck="false" aria-label="Address or search" placeholder="Type a URL or search" />
         </form>
-        <div id="voice" class="voice-pill" data-state="idle" role="status" aria-live="polite">
-          <span class="voice-dot"></span><span id="voice-text">Voice idle</span>
-        </div>
+        <button id="voice" class="voice-pill" data-state="idle" aria-pressed="false" title="Start or stop listening (⌥Space)">
+          <span class="voice-dot"></span><span id="voice-text" role="status" aria-live="polite">Voice idle</span>
+        </button>
       </header>
       <aside id="sidebar" aria-label="Groups"></aside>
       <main id="stage" aria-label="Pages"></main>

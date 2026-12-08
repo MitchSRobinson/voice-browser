@@ -8,6 +8,7 @@ export const IPC = {
   slots: "vb:slots",
   suspendViews: "vb:suspend-views",
   ready: "vb:ready",
+  audio: "vb:audio",
 } as const;
 
 /** Where the chrome renderer has laid out a page, in window coordinates. */
@@ -15,7 +16,8 @@ export type Slot = { pageId: string; x: number; y: number; width: number; height
 
 export type UiEvent =
   | { type: "omnibox"; mode: "navigate" | "new-tab" }
-  | { type: "notes.find"; pageId: string; text: string };
+  | { type: "notes.find"; pageId: string; text: string }
+  | { type: "mic"; isOn: boolean };
 
 export type CommandResult = { ok: true; result: unknown } | { ok: false; error: string };
 
@@ -26,4 +28,5 @@ export type PreloadApi = {
   reportSlots(slots: Slot[]): void;
   setViewsSuspended(isSuspended: boolean): void;
   ready(): void;
+  sendAudio(chunk: ArrayBuffer): void;
 };

@@ -62,6 +62,10 @@ export function installMenu(actions: MenuActions): void {
         },
       ],
     },
+    {
+      label: "Voice",
+      submenu: [{ label: "Start or stop listening", accelerator: "Alt+Space", click: () => run({ type: "voice.listen" }) }],
+    },
     { role: "windowMenu" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

@@ -26,6 +26,7 @@ declare global {
 const MIN_PANE_FRACTION = 0.1;
 const TOAST_MS = 5_000;
 const HIGHLIGHT_MS = 2_000;
+const MIC_CHUNK_MS = 250;
 const VOICE_LABELS: Record<VoiceState, string> = {
   idle: "Voice idle",
   listening: "Listening…",
@@ -53,6 +54,8 @@ let pendingNotesFind: { pageId: string; text: string } | undefined;
 const widgetElements = new Map<string, HTMLElement>();
 const editingNotes = new Set<string>();
 const notesDrafts = new Map<string, string>();
+let micSession = 0;
+let stopMic: (() => void) | undefined;
 
 function send(command: Command): void {
   vb.command(command)
@@ -112,6 +115,7 @@ omnibox.addEventListener("keydown", (event) => {
   if (event.key === "Escape") omnibox.blur();
 });
 backButton.addEventListener("click", () => send({ type: "page.back" }));
+voicePill.addEventListener("click", () => send({ type: "voice.listen" }));
 forwardButton.addEventListener("click", () => send({ type: "page.forward" }));
 reloadButton.addEventListener("click", () => send({ type: "page.reload" }));
 
@@ -424,6 +428,44 @@ function findInNotes(pageId: string, text: string): void {
   setTimeout(() => target.classList.remove("is-highlighted"), HIGHLIGHT_MS);
 }
 
+// ---- Voice ----
+
+async function startMic(): Promise<void> {
+  const session = ++micSession;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  const stopTracks = () => stream.getTracks().forEach((track) => track.stop());
+  if (session !== micSession) return stopTracks();
+  const recorder = new MediaRecorder(stream, { mimeType: "audio/webm;codecs=opus" });
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data.size === 0) return;
+    event.data
+      .arrayBuffer()
+      .then((chunk) => vb.sendAudio(chunk))
+      .catch((err: unknown) => showToast(`Microphone: ${err instanceof Error ? err.message : String(err)}`));
+  });
+  recorder.start(MIC_CHUNK_MS);
+  stopMic = () => {
+    recorder.stop();
+    stopTracks();
+  };
+}
+
+function setMic(isOn: boolean): void {
+  voicePill.setAttribute("aria-pressed", String(isOn));
+  if (!isOn) {
+    micSession++;
+    stopMic?.();
+    stopMic = undefined;
+    return;
+  }
+  startMic().catch((err: unknown) => {
+    showToast(`Microphone: ${err instanceof Error ? err.message : String(err)}`);
+    send({ type: "voice.listen", on: false });
+  });
+}
+
 // ---- Shared bits ----
 
 function scheduleSlotReport(): void {
@@ -525,6 +567,9 @@ function handleUiEvent(event: UiEvent): void {
       return;
     case "notes.find":
       findInNotes(event.pageId, event.text);
+      return;
+    case "mic":
+      setMic(event.isOn);
       return;
   }
 }

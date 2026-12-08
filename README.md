@@ -14,9 +14,21 @@ On first launch the sidebar has three pinned groups: Daily emails (Gmail), Calen
 Press **⌘⇧M** to set up the demo meeting: Meet on the left, and agenda notes, a live transcript and a board deck in tabs on the right.
 
 ```sh
-npm test           # layout and state logic
+npm test           # state, layout, transcription and assistant logic
 npm run typecheck
 ```
+
+## Voice
+
+Copy `.env.example` to `.env` and add a Deepgram key (speech to text) and an OpenRouter key (the assistant, GPT-6 Luna by default). Then press **⌥Space** or click the voice pill in the top bar to start listening, and speak a request such as "open my inbox" or "jump to the pricing section".
+
+1. The browser records the microphone and streams it to Deepgram, which sends back live text. A pause ends a request.
+2. The assistant (`src/main/agent/`) gets the request plus an outline of the browser, and calls the same commands the API offers until it's done.
+3. The browser acts rather than talks back. A few words of status, or a confirmation question, show in the pill.
+
+Say "stop" or "cancel" to interrupt a request. Requests run one at a time, in order. The assistant asks before anything that can't be undone, such as sending an email.
+
+To try the assistant without a microphone: `vb agent.ask text="open BBC News in a split on the right"`.
 
 ## Driving it from the agent
 
@@ -44,6 +56,8 @@ vb events
 | `src/main/commands.ts` | Runs a command. The UI, menu, CLI and API all go through it. |
 | `src/main/views.ts` | One Chromium view per web page, placed over the slots the UI lays out. |
 | `src/main/automation.ts` | Snapshot, click, type, keys, scroll, find and screenshots for the agent. |
+| `src/main/agent/` | The assistant: prompt, tools generated from the command schemas, the OpenRouter client and the tool-calling loop. |
+| `src/main/voice/` | Deepgram live transcription and the controller that ties the mic and the assistant together. |
 | `src/main/api-server.ts` | The local HTTP API and event stream. |
 | `src/renderer/` | The browser chrome: sidebar, top bar, layouts, tabs, notes and transcript widgets. |
 | `src/cli/cli.ts` | The `vb` CLI. |
@@ -61,4 +75,5 @@ Pinned groups are saved to `~/Library/Application Support/Voice Browser/state.js
 | ⌘= / ⌘- / ⌘0 | Zoom |
 | ⌘⇧N / ⌘⇧D | New group / done with this group |
 | ⌘⇧M | Demo: set up a meeting |
+| ⌥Space | Start or stop listening |
 | ⌥⌘I / ⌥⇧⌘I | Developer tools for the page / the browser |

@@ -91,6 +91,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
   white-space: nowrap;
   max-width: 340px;
 }
+.voice-pill { cursor: pointer; }
+.voice-pill:hover { border-color: var(--muted); }
+.voice-pill[aria-pressed="true"] { border-color: var(--listening); }
 #voice-text { overflow: hidden; text-overflow: ellipsis; }
 .voice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
 .voice-pill[data-state="listening"] .voice-dot { background: var(--listening); animation: pulse 1.2s ease-in-out infinite; }

@@ -12,6 +12,7 @@ const api: PreloadApi = {
   reportSlots: (slots) => ipcRenderer.send(IPC.slots, slots),
   setViewsSuspended: (isSuspended) => ipcRenderer.send(IPC.suspendViews, isSuspended),
   ready: () => ipcRenderer.send(IPC.ready),
+  sendAudio: (chunk) => ipcRenderer.send(IPC.audio, chunk),
 };
 
 contextBridge.exposeInMainWorld("vb", api);

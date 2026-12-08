@@ -28,6 +28,7 @@ import { toUrl } from "../shared/urls";
 import * as automation from "./automation";
 import type { Store } from "./store";
 import type { ViewManager } from "./views";
+import type { VoiceControl } from "./voice/voice-controller";
 
 const ZOOM_STEP = 0.5;
 
@@ -35,6 +36,7 @@ export type CommandContext = {
   store: Store;
   views: ViewManager;
   sendUi: (event: UiEvent) => void;
+  voice: VoiceControl;
 };
 
 const DEFAULT_PLACEMENT: Placement = { type: "tab" };
@@ -195,6 +197,10 @@ export async function runCommand(command: Command, context: CommandContext): Pro
     case "voice.status":
       store.setVoice({ state: command.state, text: command.text ?? "" });
       return { state: command.state };
+    case "voice.listen":
+      return context.voice.setListening(command.on);
+    case "agent.ask":
+      return context.voice.ask(command.text);
     default:
       return assertNever(command);
   }
