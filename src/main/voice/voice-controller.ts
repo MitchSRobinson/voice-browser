@@ -14,6 +14,7 @@ const STOP_WORDS = /^(stop|cancel|never ?mind|forget it)[.!]?$/i;
 const AWAIT_ANSWER_MS = 2 * 60_000;
 /** How long to wait for the rest of a sentence Deepgram cut at a pause. */
 const UNFINISHED_HOLD_MS = 1_200;
+const CARRY_MS = 5_000;
 /** Jev starts on the words heard so far once they've been steady this long, so its answer is ready when the sentence ends. */
 const SPECULATE_AFTER_MS = 120;
 const MAX_SPECULATIONS = 20;
@@ -54,6 +55,8 @@ export class VoiceController implements VoiceControl {
   #session = 0;
   #queue: Promise<unknown> = Promise.resolve();
   #turn: AbortController | undefined;
+  /** An unfinished piece that was ignored, joined onto the next thing said. */
+  #carry: { text: string; atMs: number } | undefined;
   #lastRequestId = 0;
   /** Requests with this id or lower are dropped if they haven't started yet. */
   #dropUpToRequestId = 0;
@@ -134,8 +137,8 @@ export class VoiceController implements VoiceControl {
 
   /**
    * Requests run one at a time. A new one replaces any still waiting, so overheard speech can't pile up.
-   * System 1 (Jev) decides as soon as a request is heard: chatter is dropped without touching the queue,
-   * and a real request also stops a slow one still running, since the user has moved on.
+   * System 1 (Jev) decides as soon as a request is heard: chatter is dropped without touching the queue.
+   * A running request is never stopped by a new one, since follow-ups ("send it to Mitch") need it to finish.
    */
   ask(text: string, timing = ""): Promise<AgentReply> {
     const heardMs = performance.now();
@@ -144,11 +147,12 @@ export class VoiceController implements VoiceControl {
       const timings = `${timing}Jev wait ${jevWaitMs} ms${decision?.isSpeculative ? " (started early)" : ""}`;
       if (decision?.ignore) {
         console.log(`[S1] “${text}” → ignored as chatter (${decision.confidence.toFixed(2)}; ${timings})`);
+        // Half a sentence ("In the to parameter,") is kept briefly in case the rest follows.
+        if (!/[.?!]["”']?$/.test(text.trim())) this.#carry = { text, atMs: performance.now() };
         return { reply: "", steps: [], isIgnored: true };
       }
       const requestId = ++this.#lastRequestId;
       this.#dropUpToRequestId = requestId - 1;
-      if (this.options.system1) this.#turn?.abort();
       const run = this.#queue.then(() => {
         if (requestId <= this.#dropUpToRequestId) throw new Error(`Dropped “${text}”: a newer request or stop came first`);
         return this.#runTurn(text, decision, heardMs, timings);
@@ -280,7 +284,9 @@ export class VoiceController implements VoiceControl {
     }
     // Deepgram ends an utterance at a pause, even mid-sentence ("Can you" … "take the cross in the" … "Notion pop up.").
     // Its punctuation shows when a sentence is finished, so hold unfinished pieces briefly and join them up.
-    const text = this.#unfinished ? `${this.#unfinished.text} ${event.text}` : event.text;
+    const carry = this.#carry && performance.now() - this.#carry.atMs < CARRY_MS ? `${this.#carry.text} ` : "";
+    this.#carry = undefined;
+    const text = carry + (this.#unfinished ? `${this.#unfinished.text} ${event.text}` : event.text);
     this.#clearUnfinished();
     if (!/[.?!]["”']?$/.test(text.trim())) {
       this.#holdUnfinished(text, deepgramMs);
