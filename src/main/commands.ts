@@ -30,6 +30,9 @@ import type { Store } from "./store";
 import type { ViewManager } from "./views";
 import type { VoiceControl } from "./voice/voice-controller";
 
+const REPEAT_TYPE_MS = 10_000;
+let lastTyped: { key: string; atMs: number } | undefined;
+
 const ZOOM_STEP = 0.5;
 
 export type CommandContext = {
@@ -153,6 +156,10 @@ export async function runCommand(command: Command, context: CommandContext): Pro
     }
     case "page.type": {
       const pageId = resolvePageId(store, command.pageId);
+      // Models sometimes repeat a type call in one turn, doubling the text ("a@b.aia@b.ai").
+      const key = `${pageId}|${command.ref ?? ""}|${command.text}`;
+      if (key === lastTyped?.key && Date.now() - lastTyped.atMs < REPEAT_TYPE_MS) return { pageId, note: "Already typed; not typed again." };
+      lastTyped = { key, atMs: Date.now() };
       await automation.typeText(views.webContentsFor(pageId), {
         ref: command.ref,
         text: command.text,
