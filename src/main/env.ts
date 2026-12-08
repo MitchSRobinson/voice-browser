@@ -10,7 +10,7 @@ const optionalKey = z
 const Env = z.object({
   DEEPGRAM_API_KEY: optionalKey,
   OPENROUTER_API_KEY: optionalKey,
-  VB_AGENT_MODEL: z.string().min(1).default("openai/gpt-6-luna"),
+  VB_AGENT_MODEL: z.string().min(1).default("openai/gpt-6-luna:nitro"),
   VB_AGENT_REASONING_EFFORT: z.enum(["none", "minimal", "low", "medium", "high"]).default("low"),
   VB_STT_MODEL: z.string().min(1).default("nova-3"),
   VB_STT_LANGUAGE: z.string().min(1).default("en"),

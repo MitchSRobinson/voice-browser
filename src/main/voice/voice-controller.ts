@@ -22,8 +22,13 @@ export type VoiceControl = {
 export class VoiceController implements VoiceControl {
   #transcriber: DeepgramTranscriber | undefined;
   #isListening = false;
+  /** Changes on every start and stop, so a slow start or an old connection can't undo a newer toggle. */
+  #session = 0;
   #queue: Promise<unknown> = Promise.resolve();
   #turn: AbortController | undefined;
+  #lastRequestId = 0;
+  /** Requests with this id or lower are dropped if they haven't started yet. */
+  #dropUpToRequestId = 0;
 
   constructor(
     private readonly options: {
@@ -36,38 +41,49 @@ export class VoiceController implements VoiceControl {
 
   async setListening(on: boolean | undefined): Promise<{ isListening: boolean }> {
     const shouldListen = on ?? !this.#isListening;
-    if (shouldListen === this.#isListening) return { isListening: this.#isListening };
+    if (shouldListen === this.#isListening) return { isListening: shouldListen };
     if (!shouldListen) {
-      this.#stopListening();
+      this.#dropUpToRequestId = this.#lastRequestId;
+      this.#turn?.abort();
+      this.#stopListening("");
       return { isListening: false };
     }
-    // The ⌥Space shortcut has nowhere else to show a failure, so the voice dot says why.
-    return this.#startListening().catch((err: unknown) => {
-      this.#setVoice("idle", err instanceof Error ? err.message : String(err));
+    this.#isListening = true;
+    const session = ++this.#session;
+    try {
+      await this.#startListening(session);
+    } catch (err) {
+      // The ⌥Space shortcut has nowhere else to show a failure, so the voice dot says why.
+      if (session === this.#session) this.#stopListening(err instanceof Error ? err.message : String(err));
       throw err;
-    });
+    }
+    return { isListening: this.#isListening };
   }
 
-  async #startListening(): Promise<{ isListening: boolean }> {
+  async #startListening(session: number): Promise<void> {
     const apiKey = this.options.env.DEEPGRAM_API_KEY;
     if (!apiKey) throw new Error("Add DEEPGRAM_API_KEY to .env to use voice");
     if (process.platform === "darwin" && !(await systemPreferences.askForMediaAccess("microphone"))) {
       throw new Error("Voice Browser can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone.");
     }
-    this.#transcriber = await DeepgramTranscriber.open({
+    const transcriber = await DeepgramTranscriber.open({
       apiKey,
       model: this.options.env.VB_STT_MODEL,
       language: this.options.env.VB_STT_LANGUAGE,
-      onEvent: (event) => this.#onTranscript(event),
+      onEvent: (event) => {
+        if (session === this.#session) this.#onTranscript(event);
+      },
       onError: (error) => {
-        this.#stopListening();
-        this.#setVoice("idle", error.message);
+        if (session === this.#session) this.#stopListening(error.message);
       },
     });
-    this.#isListening = true;
+    if (session !== this.#session) {
+      transcriber.close();
+      return;
+    }
+    this.#transcriber = transcriber;
     this.options.sendUi({ type: "mic", isOn: true });
     if (!this.#turn) this.#setVoice("listening", "");
-    return { isListening: true };
   }
 
   receiveAudio(chunk: unknown): void {
@@ -75,9 +91,14 @@ export class VoiceController implements VoiceControl {
     if (bytes) this.#transcriber?.send(bytes);
   }
 
-  /** Requests run one at a time, in the order they were spoken. */
+  /** Requests run one at a time. A new one replaces any still waiting, so overheard speech can't pile up. */
   ask(text: string): Promise<AgentReply> {
-    const run = this.#queue.then(() => this.#runTurn(text));
+    const requestId = ++this.#lastRequestId;
+    this.#dropUpToRequestId = requestId - 1;
+    const run = this.#queue.then(() => {
+      if (requestId <= this.#dropUpToRequestId) throw new Error(`Dropped “${text}”: a newer request or stop came first`);
+      return this.#runTurn(text);
+    });
     this.#queue = run.catch(() => undefined);
     return run;
   }
@@ -90,7 +111,7 @@ export class VoiceController implements VoiceControl {
     this.#setVoice("thinking", `“${text}”`);
     try {
       const result = await agent.ask(text, turn.signal);
-      this.#setVoice(this.#restingState(), result.reply);
+      this.#setVoice(this.#restingState(), result.isIgnored ? "" : result.reply);
       return result;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -116,12 +137,13 @@ export class VoiceController implements VoiceControl {
     });
   }
 
-  #stopListening(): void {
+  #stopListening(reason: string): void {
+    this.#session++;
+    this.#isListening = false;
     this.#transcriber?.close();
     this.#transcriber = undefined;
-    this.#isListening = false;
     this.options.sendUi({ type: "mic", isOn: false });
-    if (!this.#turn) this.#setVoice("idle", "");
+    this.#setVoice("idle", reason);
   }
 
   #restingState(): "listening" | "idle" {

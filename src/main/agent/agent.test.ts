@@ -63,7 +63,7 @@ describe("Agent", () => {
     );
     const result = await agent.ask("open my inbox");
     expect(executed).toEqual([{ type: "page.open", url: "mail.google.com" }]);
-    expect(result).toEqual({ reply: "Your inbox is open.", steps: [{ command: "page.open", ok: true }] });
+    expect(result).toEqual({ reply: "Your inbox is open.", steps: [{ command: "page.open", ok: true }], isIgnored: false });
     expect(requests[0]?.messages.at(-1)).toEqual({ role: "user", content: 'Browser state: test\n\nThe user said: "open my inbox"' });
     expect(requests[1]?.messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "1", content: '{"pageId":"p_1","isReused":true}' });
   });
@@ -107,6 +107,16 @@ describe("Agent", () => {
     const contents = requests[1]?.messages.map((message) => message.content) ?? [];
     expect(contents).toContain('The user said: "reply to Sam saying Thursday works"');
     expect(contents).toContain("Shall I send it?");
+  });
+
+  it("does nothing with speech that wasn't meant for it, and forgets it", async () => {
+    const { agent, requests } = makeAgent([say("Shall I send it?"), say("IGNORE"), say("Sent.")], async () => undefined);
+    await agent.ask("reply to Sam saying Thursday works");
+    expect(await agent.ask("did you see the match last night")).toEqual({ reply: "", steps: [], isIgnored: true });
+    await agent.ask("yes");
+    const contents = requests[2]?.messages.map((message) => message.content) ?? [];
+    expect(contents).toContain("Shall I send it?");
+    expect(contents).not.toContain('The user said: "did you see the match last night"');
   });
 
   it("stops after too many steps", async () => {
