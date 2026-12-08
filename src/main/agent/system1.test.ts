@@ -29,6 +29,19 @@ describe("decideFromAnswers", () => {
 
   it("runs plain page commands as they are", () => {
     expect(decideFromAnswers(answers("page.back"), "go back", state, targets).commands).toEqual([{ type: "page.back" }]);
+  });
+
+  it("scrolls all the way to the top or bottom, and waits for a direction", () => {
+    const up = (text: string) => decideFromAnswers(answers("page.scroll", { direction: "up" }), text, state, targets).commands;
+    expect(up("scroll all the way to the top")).toEqual([{ type: "page.scroll", direction: "up", amount: 100_000 }]);
+    expect(up("scroll to the bottom of the page")).toEqual([{ type: "page.scroll", direction: "down", amount: 100_000 }]);
+    expect(up("scroll up")).toEqual([{ type: "page.scroll", direction: "up" }]);
+    expect(up("scroll")).toEqual([]);
+  });
+
+  it("leaves things inside a page to System 2", () => {
+    const decision = decideFromAnswers(answers("page.open", { target: "bbc_news" }), "open the article about pedro pascal", state, targets);
+    expect(decision.commands).toEqual([]);
     expect(decideFromAnswers(answers("page.scroll", { direction: "up" }), "scroll up", state, targets).commands).toEqual([
       { type: "page.scroll", direction: "up" },
     ]);

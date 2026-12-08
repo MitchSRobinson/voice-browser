@@ -41,6 +41,10 @@ const ACTIONS = {
     "Defer to System 2. Anything else: needs searching, reading, writing, replying, booking, several steps, a question, answering yes or no, or is unclear",
 } as const;
 type Action = keyof typeof ACTIONS;
+const ALL_THE_WAY_PX = 100_000;
+const TO_TOP = /\b(top|all the way up|beginning)\b/;
+const TO_BOTTOM = /\b(bottom|all the way down|end of the page)\b/;
+const IN_PAGE = /\b(article|link|result|story|stories|video|button|post|first|second|third|last)\b/;
 const GO_THERE: ReadonlySet<string> = new Set(["page.open", "group.focus", "page.focus"]);
 
 const SIDES = {
@@ -209,6 +213,8 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
   const command = ((): unknown => {
     switch (action) {
       case "page.open": {
+        // Something inside the page ("the article about…", "the first result") needs System 2 to find and click it.
+        if (IN_PAGE.test(lower)) return undefined;
         if (target?.pageId) return { type: "page.focus", pageId: target.pageId };
         if (target?.groupId) return { type: "group.focus", groupId: target.groupId };
         // Only a site we know or an address actually spoken. Never the user's sentence as a search: that's for System 2.
@@ -227,6 +233,10 @@ export function decideFromAnswers(answers: JevAnswers, text: string, state: Brow
       case "page.move":
         return placement ? { type: "page.move", placement } : undefined;
       case "page.scroll":
+        if (TO_TOP.test(lower)) return { type: "page.scroll", direction: "up", amount: ALL_THE_WAY_PX };
+        if (TO_BOTTOM.test(lower)) return { type: "page.scroll", direction: "down", amount: ALL_THE_WAY_PX };
+        // "Scroll" alone is often half-heard ("scroll … up"): wait for the direction.
+        if (!/\b(up|down|lower|higher|further|more|back)\b/.test(lower)) return undefined;
         return direction === "up" || direction === "down" ? { type: "page.scroll", direction } : { type: "page.scroll", direction: "down" };
       case "page.zoom":
         return { type: "page.zoom", zoom: direction === "out" ? "out" : "in" };
