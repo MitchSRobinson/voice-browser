@@ -15,7 +15,7 @@ import { loadEnv } from "./env";
 import { installMenu } from "./menu";
 import { loadPinnedGroups, savePinnedGroups } from "./persistence";
 import { seedState } from "./seed";
-import { configureSession } from "./session";
+import { CHROME_USER_AGENT, configureSession } from "./session";
 import { Store } from "./store";
 import { ViewManager } from "./views";
 import { VoiceController } from "./voice/voice-controller";
@@ -24,6 +24,7 @@ const SAVE_DEBOUNCE_MS = 500;
 const PARTITION = "persist:voice-browser";
 
 app.setName("Voice Browser");
+app.userAgentFallback = CHROME_USER_AGENT;
 // The agent reads and captures pages while the user is in another app, so pages keep rendering when the window is covered.
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
