@@ -60,7 +60,7 @@ async function start(): Promise<void> {
         }),
         catalog: buildToolCatalog(),
         execute,
-        describeState: () => describeState(store.state),
+        describeState: () => `Now: ${new Date().toString()}\n${describeState(store.state)}`,
         onProgress: (text) => store.setVoice({ state: "thinking", text }),
       })
     : undefined;
