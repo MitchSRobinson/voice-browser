@@ -1,8 +1,8 @@
 import { DeepgramMessage, type TranscriptEvent, UtteranceAssembler } from "./utterances";
 
 const LISTEN_URL = "wss://api.deepgram.com/v1/listen";
-/** Silence that ends a spoken command. Short for speed: the voice controller joins a sentence cut at a longer pause. */
-const ENDPOINTING_MS = 200;
+/** Silence that ends a spoken command. Mitch's original 500 ms: shorter cuts sentences up and hurts System 2's accuracy. Quick commands still act early on partial speech. */
+const ENDPOINTING_MS = 500;
 /** Fallback end of utterance when background noise hides the pause. */
 const UTTERANCE_END_MS = 1_000;
 const NORMAL_CLOSURE = 1_000;
