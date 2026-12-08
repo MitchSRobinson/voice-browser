@@ -245,6 +245,7 @@ export class VoiceController implements VoiceControl {
     console.log(
       `[S1] “${text}” → ${decision.commands.map((c) => c.type).join(", ")} (${facts}; ${timings}, execute ${executeMs} ms, after final text ${Math.round(performance.now() - heardMs)} ms)`,
     );
+    this.options.agent?.remember(text, JSON.stringify(decision.commands));
     return { reply: `S1 · ${describeCommand(decision.commands.at(-1)!)}`, steps, isIgnored: false };
   }
 

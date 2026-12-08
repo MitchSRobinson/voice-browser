@@ -37,6 +37,19 @@ export class Agent {
 
   constructor(private readonly options: AgentOptions) {}
 
+  /** Records a request that System 1 handled, so a follow-up ("now click the first one") has the context. */
+  remember(text: string, did: string): void {
+    const nowMs = this.options.nowMs?.() ?? Date.now();
+    const turn: Turn = {
+      messages: [
+        { role: "user", content: `The user said: "${text}"` },
+        { role: "assistant", content: `(Handled by the quick path: ${did}.)` },
+      ],
+      atMs: nowMs,
+    };
+    this.#history = [...this.#history, turn].slice(-MAX_HISTORY_TURNS);
+  }
+
   async ask(text: string, signal?: AbortSignal): Promise<AgentReply> {
     const { chat, catalog, describeState } = this.options;
     const nowMs = this.options.nowMs?.() ?? Date.now();
