@@ -13,9 +13,9 @@ import { Command, type Placement } from "../../shared/schemas";
 const DECISIONS_URL = "https://openrouter.ai/api/v1/systemone";
 const REQUEST_TIMEOUT_MS = 3_000;
 /** Below this, Jev's pick of action isn't trusted. */
-const MIN_CONFIDENCE = 0.6;
+const MIN_CONFIDENCE = 0.85; // Jev was confidently wrong at 0.7–0.8; below this, System 2 decides.
 /** Above this chance that the request needs reasoning, it goes to System 2. */
-const MAX_NEEDS_REASONING = 0.5;
+const MAX_NEEDS_REASONING = 0.35;
 const DEFER = "defer";
 
 const ACTIONS = {
