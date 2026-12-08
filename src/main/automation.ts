@@ -73,12 +73,26 @@ export function pressKey(webContents: WebContents, key: string, modifiers: Modif
   webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
 }
 
+/** Amounts this big mean "all the way" to the top or bottom. */
+export const ALL_THE_WAY_PX = 100_000;
+
 export async function scroll(
   webContents: WebContents,
   options: { ref: string | undefined; direction: "up" | "down"; amount: number | undefined },
 ): Promise<void> {
   if (options.ref) {
     await pointForRef(webContents, options.ref, false);
+    return;
+  }
+  if ((options.amount ?? 0) >= ALL_THE_WAY_PX) {
+    // A wheel event only moves a screen or so, so jump: the page itself and its biggest scrolling panel (Gmail, Slack).
+    await webContents.executeJavaScript(`(() => {
+      const toEnd = ${options.direction === "down"};
+      const panels = [document.scrollingElement, ...document.querySelectorAll("*")].filter(
+        (el) => el && el.scrollHeight > el.clientHeight + 50 && (el === document.scrollingElement || /auto|scroll/.test(getComputedStyle(el).overflowY)));
+      const biggest = panels.sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth).slice(0, 2);
+      for (const el of biggest) el.scrollTo({ top: toEnd ? el.scrollHeight : 0 });
+    })()`);
     return;
   }
   const viewport = await runInPage<{ width: number; height: number }>(webContents, viewportInPage, {});
