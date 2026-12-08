@@ -17,6 +17,12 @@ const UNFINISHED_HOLD_MS = 1_200;
 /** Jev starts on the words heard so far once they've been steady this long, so its answer is ready when the sentence ends. */
 const SPECULATE_AFTER_MS = 120;
 const MAX_SPECULATIONS = 20;
+/**
+ * Short, harmless commands run as soon as Jev is sure of the words so far, without waiting for Deepgram to
+ * decide the sentence is over (which can take seconds in a noisy room). Only these, and only a few words.
+ */
+const ACT_EARLY: ReadonlySet<string> = new Set(["page.scroll", "page.back", "page.forward", "page.zoom", "page.reload"]);
+const ACT_EARLY_MAX_WORDS = 4;
 
 /** Text compared without case, punctuation or extra spaces: "Scroll down." and "scroll down" are the same request. */
 const speechKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
@@ -49,6 +55,8 @@ export class VoiceController implements VoiceControl {
   /** When the words last changed: roughly when the user stopped talking. */
   #lastWordsAtMs = 0;
   #lastWords = "";
+  /** The words already acted on from partial speech, so the final sentence doesn't run them twice. */
+  #actedEarlyKey: string | undefined;
 
   constructor(
     private readonly options: {
@@ -241,7 +249,7 @@ export class VoiceController implements VoiceControl {
         this.#lastWordsAtMs = performance.now();
         if (this.#unfinished) this.#holdUnfinished(this.#unfinished.text); // still talking: keep waiting
         clearTimeout(this.#speculateTimer);
-        if (this.options.system1) this.#speculateTimer = setTimeout(() => void this.#speculate(event.text), SPECULATE_AFTER_MS);
+        if (this.options.system1) this.#speculateTimer = setTimeout(() => this.#speculateAndMaybeAct(event.text), SPECULATE_AFTER_MS);
       }
       if (!this.#turn) this.#setVoice("listening", event.text);
       return;
@@ -249,6 +257,12 @@ export class VoiceController implements VoiceControl {
     clearTimeout(this.#speculateTimer);
     const deepgramMs = this.#lastWordsAtMs ? Math.round(performance.now() - this.#lastWordsAtMs) : 0;
     this.#lastWords = "";
+    const actedEarly = this.#actedEarlyKey;
+    this.#actedEarlyKey = undefined;
+    if (actedEarly && !this.#unfinished && speechKey(event.text) === actedEarly) {
+      console.log(`[S1] “${event.text}” → already done from partial speech (Deepgram finished ${deepgramMs} ms after the words)`);
+      return;
+    }
     if (STOP_WORDS.test(event.text.trim())) {
       this.#clearUnfinished();
       this.#turn?.abort();
@@ -263,6 +277,19 @@ export class VoiceController implements VoiceControl {
       return;
     }
     this.#send(text, `Deepgram ~${deepgramMs} ms, join 0 ms, `);
+  }
+
+  /** Starts Jev on partial speech; a short, harmless command it's sure of runs right away. */
+  #speculateAndMaybeAct(text: string): void {
+    const startedMs = performance.now();
+    void this.#speculate(text).then((decision) => {
+      const isStillTheWords = this.#lastWords === text;
+      const isShort = speechKey(text).split(" ").length <= ACT_EARLY_MAX_WORDS;
+      const isHarmless = !!decision?.commands.length && decision.commands.every((c) => ACT_EARLY.has(c.type));
+      if (!isStillTheWords || !isShort || !isHarmless || this.#unfinished) return;
+      this.#actedEarlyKey = speechKey(text);
+      this.#send(text, `from partial speech (Deepgram not finished), Jev ${Math.round(performance.now() - startedMs)} ms, `);
+    });
   }
 
   /** Waits for the rest of a sentence, unless Jev is already sure the words so far are a complete command. */
