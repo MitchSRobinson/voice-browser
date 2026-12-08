@@ -1,0 +1,27 @@
+{
+  "name": "voice-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A voice-led browser organised around groups, layouts and pages, with a local control API for agents.",
+  "main": "dist/main.js",
+  "bin": {
+    "vb": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "vb": "node dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "electron": "45.4.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

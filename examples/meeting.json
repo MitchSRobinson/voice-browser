@@ -1,0 +1,22 @@
+{
+  "type": "group.create",
+  "name": "Partner call",
+  "layout": {
+    "split": "row",
+    "sizes": [3, 2],
+    "children": [
+      { "url": "https://meet.google.com/landing", "name": "Google Meet" },
+      {
+        "tabs": [
+          {
+            "widget": "notes",
+            "name": "Agenda notes",
+            "text": "# Agenda\n1. Introductions\n2. Pricing\n3. Timeline\n4. Next steps\n\n# Pricing\n- Walk through the proposed tiers\n- Agree what we send before the next call\n\n# Timeline\n- Confirm the launch date\n- Ask what they need from us first\n\n# Next steps\n- Send the follow-up email"
+          },
+          { "widget": "transcript", "name": "Live transcript" },
+          { "url": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf", "name": "Board deck" }
+        ]
+      }
+    ]
+  }
+}

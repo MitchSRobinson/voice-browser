@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>Voice Browser</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar">
+        <div class="nav-buttons">
+          <button id="back" class="icon-button" aria-label="Back" title="Back (⌘[)">←</button>
+          <button id="forward" class="icon-button" aria-label="Forward" title="Forward (⌘])">→</button>
+          <button id="reload" class="icon-button" aria-label="Reload" title="Reload (⌘R)">↻</button>
+        </div>
+        <form id="omnibox-form" autocomplete="off">
+          <input id="omnibox" type="text" spellcheck="false" aria-label="Address or search" placeholder="Type a URL or search" />
+        </form>
+        <div id="voice" class="voice-pill" data-state="idle" role="status" aria-live="polite">
+          <span class="voice-dot"></span><span id="voice-text">Voice idle</span>
+        </div>
+      </header>
+      <aside id="sidebar" aria-label="Groups"></aside>
+      <main id="stage" aria-label="Pages"></main>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
